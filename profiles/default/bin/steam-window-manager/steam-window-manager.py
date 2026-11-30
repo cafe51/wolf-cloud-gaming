@@ -11,10 +11,17 @@ import json
 import os
 import re
 import select
+import signal
 import subprocess
 import time
 
 LOG_PREFIX = "[SteamWindowManager]"
+
+OVERLAY_HELPER_BLOCKLIST = (
+    "socialclubhelper.exe",
+    "crgpumain",
+    "epicwebhelper.exe",
+)
 
 EXCLUDED_CLASSES = {
     "steam",
@@ -132,7 +139,69 @@ def find_windows(node: dict) -> list:
     return res
 
 
+def prune_helper_overlays() -> None:
+    """Encerra instâncias de gameoverlayui anexadas a processos auxiliares (ex.: SocialClubHelper.exe).
+
+    Quando um launcher Chromium/CEF (Rockstar Social Club) recebe seu próprio gameoverlayui
+    para o mesmo AppID do jogo, o Steam cria árvores de foco duplicadas
+    ('Duplicate focus nav tree GamepadUI_Overlay_<appid>_Root') e envia o fechamento do
+    overlay pelo botão Xbox para o processo errado, travando os controles do jogo.
+    """
+    try:
+        entries = os.listdir("/proc")
+    except Exception:
+        return
+
+    for name in entries:
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                raw = f.read()
+        except Exception:
+            continue
+        if b"gameoverlayui" not in raw:
+            continue
+
+        parts = [p.decode("utf-8", errors="ignore") for p in raw.split(b"\0") if p]
+        if not parts or os.path.basename(parts[0]) != "gameoverlayui":
+            continue
+
+        target_pid = None
+        for i, arg in enumerate(parts):
+            if arg == "-pid" and i + 1 < len(parts) and parts[i + 1].isdigit():
+                target_pid = int(parts[i + 1])
+                break
+        if target_pid is None:
+            continue
+
+        target_cmd = ""
+        target_comm = ""
+        try:
+            with open(f"/proc/{target_pid}/cmdline", "rb") as f:
+                target_cmd = f.read().replace(b"\0", b" ").decode("utf-8", errors="ignore").lower()
+            with open(f"/proc/{target_pid}/comm", "r", encoding="utf-8", errors="ignore") as f:
+                target_comm = f.read().strip().lower()
+        except Exception:
+            continue
+
+        if any(tok in target_cmd or tok == target_comm for tok in OVERLAY_HELPER_BLOCKLIST):
+            try:
+                os.kill(pid, signal.SIGKILL)
+                log(
+                    f"Removido gameoverlayui duplicado (PID={pid}) anexado ao helper "
+                    f"PID={target_pid} ({target_comm or 'helper'}) para evitar roubo de foco do Overlay."
+                )
+            except ProcessLookupError:
+                pass
+            except Exception as e:
+                log(f"Falha ao encerrar gameoverlayui auxiliar PID={pid}: {e}")
+
+
 def enforce_window_rules(seen_game_ids: set, reason: str = "poll") -> None:
+    prune_helper_overlays()
+
     tree = get_tree()
     if not tree:
         return
@@ -216,7 +285,7 @@ def main() -> None:
 
             last_enforce = time.time()
             while True:
-                rlist, _, _ = select.select([proc.stdout], [], [], 5.0)
+                rlist, _, _ = select.select([proc.stdout], [], [], 1.0)
                 if rlist:
                     line = proc.stdout.readline()
                     if not line:
@@ -229,7 +298,7 @@ def main() -> None:
                     if change in ("new", "close", "focus", "move", ""):
                         enforce_window_rules(seen_game_ids, reason=f"event:{change or 'raw'}")
                         last_enforce = time.time()
-                elif time.time() - last_enforce >= 5.0:
+                elif time.time() - last_enforce >= 1.5:
                     enforce_window_rules(seen_game_ids, reason="fallback-poll")
                     last_enforce = time.time()
         except Exception as e:
