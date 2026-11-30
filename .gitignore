@@ -9,6 +9,8 @@ logs/
 *.log
 *.bak
 *.bak*
+__pycache__/
+*.pyc
 
 # 2. Configurações locais e segredos (contêm certificados e IPs)
 .env

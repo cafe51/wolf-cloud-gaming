@@ -1,0 +1,20 @@
+# ==============================================================================
+# Wolf Cloud Gaming — Regras udev para Dispositivos Virtuais (seat9)
+# ==============================================================================
+# Instalação no host:
+#   sudo cp 85-wolf-virtual-inputs.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+# ==============================================================================
+
+# Acesso do Wolf ao uinput/uhid
+KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput", TAG+="uaccess"
+KERNEL=="uhid", GROUP="input", MODE="0660", TAG+="uaccess"
+
+# Pads virtuais: isolar do desktop do host (seat9) mantendo legíveis nos containers (0666)
+KERNEL=="hidraw*",   ATTRS{name}=="Wolf PS5 (virtual) pad",                  MODE="0666", ENV{ID_SEAT}="seat9"
+KERNEL=="hidraw*",   ATTRS{name}=="Wolf Nintendo (virtual) pad",             MODE="0666", ENV{ID_SEAT}="seat9"
+SUBSYSTEMS=="input", ATTRS{name}=="Wolf X-Box One (virtual) pad",            MODE="0666", ENV{ID_SEAT}="seat9", ENV{ID_INPUT}="1", ENV{ID_INPUT_JOYSTICK}="1"
+SUBSYSTEMS=="input", ATTRS{name}=="Wolf PS5 (virtual) pad",                  MODE="0666", ENV{ID_SEAT}="seat9", ENV{ID_INPUT}="1", ENV{ID_INPUT_JOYSTICK}="1"
+SUBSYSTEMS=="input", ATTRS{name}=="Wolf Nintendo (virtual) pad",             MODE="0666", ENV{ID_SEAT}="seat9", ENV{ID_INPUT}="1", ENV{ID_INPUT_JOYSTICK}="1"
+SUBSYSTEMS=="input", ATTRS{name}=="Wolf gamepad (virtual) motion sensors",   MODE="0666", ENV{ID_SEAT}="seat9", ENV{ID_INPUT_JOYSTICK}="", ENV{ID_INPUT_ACCELEROMETER}="1"
+KERNEL=="js[0-9]*", SUBSYSTEM=="input", ATTRS{name}=="Wolf *", MODE="0666", ENV{ID_INPUT_JOYSTICK}="1", ENV{ID_SEAT}="seat9"

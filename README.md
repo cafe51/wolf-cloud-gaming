@@ -99,16 +99,19 @@ Este projeto foi construído, otimizado e documentado utilizando técnicas avan�
 wolf-cloud-gaming/
 ├── .env.example                       # Template de variáveis de ambiente do host
 ├── config.example.toml                # Template da configuração central do Wolf (v7)
-├── docker-compose.yml                 # Definição do serviço principal do Wolf
-├── wolf.service                       # Arquivo de serviço systemd para inicialização automática
+├── docker-compose.yml                 # Definição do serviço principal do Wolf (com rotação de logs)
+├── setup.sh                           # Assistente de preparação do host (protege config.toml existente)
+├── wolf.service                       # Template systemd (Type=simple com auto-restart seguro)
+├── 85-wolf-virtual-inputs.rules       # Regra udev de permissões uinput/uhid e isolamento seat9
 ├── architecture.svg                   # Diagrama visual de arquitetura
+├── docs/                              # Documentação técnica (arquitetura, componentes e runbooks)
 ├── profiles/
 │   └── default/                       # Dados e customizações montados nos containers
 │       ├── bin/                       # Daemons e scripts customizados
-│       │   ├── dolphin-standalone/    # Wrapper e isolamento do Dolphin Standalone
-│       │   ├── steam-window-manager/  # Daemon de foco automático de janelas Steam no Sway
-│       │   ├── heroic-startup.sh      # Launcher do Heroic Games Launcher em Wayland
-│       │   ├── heroic-init.d/         # Regras de udev para joysticks
+│       │   ├── dolphin-standalone/    # Wrapper do Dolphin Standalone e isolamento de inputs (99-isolate-inputs.sh)
+│       │   ├── steam-window-manager/  # Daemon de foco automático de janelas Steam/Heroic no Sway
+│       │   ├── heroic-startup.sh      # Launcher do Heroic sobre Sway + Xwayland + dbus-run-session
+│       │   ├── heroic-init.d/         # Init auxiliar do Heroic (permissões .config, guarda i386 e TZ)
 │       │   ├── ryujinx* / eden        # Wrappers e runners para Nintendo Switch
 │       │   └── wait-for-controller.sh # Sincronizador de inicialização de controle virtual
 │       ├── es-de-config/              # Configurações do EmulationStation (custom systems)
@@ -122,15 +125,15 @@ wolf-cloud-gaming/
 
 ## 🎮 Aplicações Disponíveis
 
-Cada aplicação possui variantes otimizadas em **720p** (alta taxa de quadros e menor latência) e **1080p** (fidelidade visual):
+**Steam** e **Heroic** operam como apps únicos com **resolução dinâmica controlada pelo Moonlight**, enquanto o **EmulationStation** mantém variantes dedicadas em **720p** e **1080p**:
 
 | Aplicação | Imagem Base | Modo de Execução | Destaque Técnico |
 |---|---|---|---|
-| **Wolf UI** | `wolf-ui:main` | Docker | Interface web administrativa |
+| **Wolf UI** | `wolf-ui:main` | Docker | Interface web administrativa via `/etc/wolf/sockets/wolf.sock` |
 | **Test ball** | — | Processo Nativo | Teste de latência de streaming e áudio |
-| **Steam (720p / 1080p)** | `steam:edge` | Docker (Sway) | Proton montado em modo Read-Only do host sem duplicação de dados |
-| **EmulationStation** | `es-de:edge` | Docker (Sway) | Frontend completo com RetroArch e emuladores standalone |
-| **Heroic Games** | `xfce:edge` | Docker (Wayland) | Epic Games, GOG e Amazon Games rodando nativamente em Wayland |
+| **Steam** | `steam:edge` | Docker (Sway) | Resolução dinâmica, biblioteca única compartilhada, `nofile=524288` e suporte a atalhos do Heroic |
+| **EmulationStation (720p / 1080p)** | `es-de:edge` | Docker (Sway) | Frontend completo com RetroArch e emuladores standalone |
+| **Heroic** | `xfce:edge` | Docker (Sway + Xwayland) | Epic Games, GOG e Amazon Games com resolução dinâmica, `dbus-run-session` e encerramento limpo |
 
 ---
 
@@ -154,14 +157,14 @@ Cada aplicação possui variantes otimizadas em **720p** (alta taxa de quadros e
 Para superar limitações inerentes à execução de jogos em containers gráficos sem desktop tradicional, foram desenvolvidos componentes customizados:
 
 ### 1. Steam Window Manager (`bin/steam-window-manager/`)
-Daemon em Python que escuta a árvore IPC do **Sway**. Garante que janelas de jogos iniciadas pelo Proton (`wine`, `gamescope`, `steam_app_*`) recebam foco imediato, eliminando telas pretas ou janelas presas em background.
+Daemon em Python que escuta eventos IPC do **Sway** com reconexão resiliente. Classifica janelas de jogos Proton/Wine/Gamescope/Heroic (`steam_app_*`, `wine*`, `proton*`, `*.exe`), garante foco e tela cheia sem interferir em diálogos ou no Steam Big Picture/Overlay, além de sincronizar `/etc/localtime` e `/etc/timezone` com `TZ` no boot do container.
 
 ### 2. Dolphin Standalone Launcher & Input Isolator (`bin/dolphin-standalone/`)
-- **`run-dolphin.sh`**: Sobe um servidor **Xwayland dedicado (:5)** e envia sinal `SIGSTOP` para congelar o processo do EmulationStation durante o jogo, evitando o problema de *double-input* (onde o controle comanda o jogo e a interface do ES-DE simultaneamente). Ao encerrar o emulador, envia `SIGCONT` para restaurar o frontend.
-- **`99-isolate-inputs.sh`**: Script que faz whitelist apenas do controle virtual do Wolf (`Wolf X-Box One pad`) e bloqueia joysticks físicos do host dentro do container.
+- **`run-dolphin.sh`**: Sobe um servidor **Xwayland dedicado (:5)** e envia sinal `SIGSTOP` para congelar o processo do EmulationStation durante o jogo, evitando *double-input*. Ao encerrar o emulador, envia `SIGCONT` para restaurar o frontend.
+- **`99-isolate-inputs.sh`**: Script de instância única compartilhado por Steam, Heroic e ES-DE que libera apenas controles virtuais do Wolf e do Steam Input (`/sys/devices/virtual/*`), popula metadados `udev` com minors decimais do sysfs e bloqueia joysticks físicos do host dentro do container.
 
-### 3. Heroic Launcher em Wayland (`bin/heroic-*`)
-Permite executar o cliente Electron do Heroic diretamente sobre o compositor Wayland sem dependência de X11 legado (`--ozone-platform=wayland`).
+### 3. Heroic Launcher sobre Sway + Xwayland (`bin/heroic-*`)
+Executa o cliente Electron do Heroic em Wayland nativo (`--ozone-platform=wayland`) dentro de uma sessão dedicada **Sway + `xwayland enable` + `dbus-run-session`** na resolução dinâmica do Moonlight, garantindo foco (`xdg_activation_v1`), fallback X11 para jogos/Protons antigos e encerramento limpo do container ao fechar o Heroic. O init auxiliar (`10-gamepad-udev.sh`) protege a instalação opcional de libs `i386` com validação de versão do Mesa e sincroniza o fuso horário do container.
 
 ### 4. Preparação de Binários Standalone / AppImages
 Como os containers gráficos do Wolf rodam com restrições de montagem de FUSE interno, aplicativos distribuídos em `.AppImage` (como o Heroic) são executados a partir de suas pastas descompactadas:
@@ -211,6 +214,8 @@ cp .env.example .env
 nano .env
 
 # 2. Execute o assistente de configuração automatizada:
+#    (instala módulos, regra udev 85-wolf-virtual-inputs.rules e gera /etc/wolf/cfg/config.toml;
+#     se config.toml já existir, ele é preservado para não perder [[paired_clients]] — use --force para sobrescrever com backup)
 chmod +x setup.sh
 ./setup.sh
 

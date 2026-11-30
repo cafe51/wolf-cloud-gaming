@@ -68,12 +68,12 @@
   <text x="392" y="392" fill="#94a3b8" font-size="12" font-weight="600">App containers (spawn sob demanda · Sway/Wayland)</text>
 
   <rect x="392" y="404" width="160" height="150" rx="10" fill="#0b1120" stroke="#a78bfa" stroke-width="1.5"/>
-  <text x="404" y="426" fill="#a78bfa" font-size="12" font-weight="600">Steam (720/1080)</text>
+  <text x="404" y="426" fill="#a78bfa" font-size="12" font-weight="600">Steam (dinâmico)</text>
   <text x="404" y="446" fill="#94a3b8" font-size="10">steam:edge</text>
   <text x="404" y="466" fill="#e2e8f0" font-size="10">Steam + Proton</text>
-  <text x="404" y="482" fill="#64748b" font-size="9">Proton host (ro)</text>
+  <text x="404" y="482" fill="#64748b" font-size="9">biblioteca única · 524k fd</text>
   <text x="404" y="498" fill="#64748b" font-size="9">steam-window-manager</text>
-  <text x="404" y="514" fill="#64748b" font-size="9">gamescope (UE4 fix)</text>
+  <text x="404" y="514" fill="#64748b" font-size="9">atalhos Heroic + UMU</text>
 
   <rect x="568" y="404" width="160" height="150" rx="10" fill="#0b1120" stroke="#a78bfa" stroke-width="1.5"/>
   <text x="580" y="426" fill="#a78bfa" font-size="12" font-weight="600">ES-DE (720/1080)</text>
@@ -84,11 +84,11 @@
   <text x="580" y="514" fill="#e2e8f0" font-size="10">PCSX2</text>
 
   <rect x="744" y="404" width="160" height="150" rx="10" fill="#0b1120" stroke="#a78bfa" stroke-width="1.5"/>
-  <text x="756" y="426" fill="#a78bfa" font-size="12" font-weight="600">Heroic (720/1080)</text>
+  <text x="756" y="426" fill="#a78bfa" font-size="12" font-weight="600">Heroic (dinâmico)</text>
   <text x="756" y="446" fill="#94a3b8" font-size="10">xfce:edge</text>
   <text x="756" y="466" fill="#e2e8f0" font-size="10">Epic/GOG/Amazon</text>
-  <text x="756" y="482" fill="#64748b" font-size="9">Heroic extraído</text>
-  <text x="756" y="498" fill="#64748b" font-size="9">--ozone-platform=wayland</text>
+  <text x="756" y="482" fill="#64748b" font-size="9">Sway + Xwayland + dbus</text>
+  <text x="756" y="498" fill="#64748b" font-size="9">Proton host + UMU</text>
 
   <rect x="920" y="404" width="120" height="150" rx="10" fill="#0b1120" stroke="#a78bfa" stroke-width="1.5"/>
   <text x="932" y="426" fill="#a78bfa" font-size="12" font-weight="600">Wolf UI</text>
@@ -105,13 +105,13 @@
   <rect x="392" y="678" width="648" height="86" rx="10" fill="#0b1120" stroke="#fb7185" stroke-width="1.5"/>
   <text x="410" y="702" fill="#fb7185" font-size="12" font-weight="600">Isolamento de gamepads físicos</text>
   <text x="410" y="722" fill="#e2e8f0" font-size="11">host: 85-wolf-virtual-inputs.rules (pads virtuais → ID_SEAT=seat9)</text>
-  <text x="410" y="742" fill="#64748b" font-size="10">container: 99-isolate-inputs.sh (whitelist "Wolf*" · bloqueia Xbox 360 físico)</text>
+  <text x="410" y="742" fill="#64748b" font-size="10">container: 99-isolate-inputs.sh (virtual Wolf/Steam Input · bloqueia pads físicos)</text>
 
   <!-- sistema -->
   <rect x="392" y="780" width="648" height="86" rx="10" fill="#0b1120" stroke="#1e293b" stroke-width="1.5"/>
   <text x="410" y="804" fill="#94a3b8" font-size="12" font-weight="600">Orquestração</text>
-  <text x="410" y="824" fill="#e2e8f0" font-size="11">systemd wolf.service → docker compose up/down · /etc/wolf/cfg/config.toml (v7)</text>
-  <text x="410" y="844" fill="#64748b" font-size="10">wolf-data/ = profiles (apps), backups, logs, state, roms (symlink)</text>
+  <text x="410" y="824" fill="#e2e8f0" font-size="11">systemd wolf.service (Type=simple) → docker compose up · /etc/wolf/cfg/config.toml (v7)</text>
+  <text x="410" y="844" fill="#64748b" font-size="10">wolf-data/ = profiles (apps), backups, logs, roms (symlink) · /etc/wolf/sockets</text>
 
   <!-- seta wolf -> app containers -->
   <line x1="557" y1="364" x2="472" y2="404" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -127,7 +127,7 @@
 
   <rect x="1090" y="280" width="290" height="130" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
   <text x="1108" y="308" fill="#fbbf24" font-size="13" font-weight="600">HDD NTFS</text>
-  <text x="1108" y="330" fill="#94a3b8" font-size="11">/mnt/01D808191FE36330</text>
+  <text x="1108" y="330" fill="#94a3b8" font-size="11">/mnt/storage</text>
   <text x="1108" y="352" fill="#e2e8f0" font-size="11">jogos/ (PCSX2, Dolphin, Ryujinx)</text>
   <text x="1108" y="372" fill="#e2e8f0" font-size="11">wolf-data/ (profiles, backups)</text>
   <text x="1108" y="392" fill="#64748b" font-size="10">ntfs-3g/FUSE — sem overlay2</text>

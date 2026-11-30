@@ -57,7 +57,6 @@ Os containers de apps (`steam:edge`, `es-de:edge`, `xfce:edge`, `wolf-ui:main`) 
 
 1. **Docker `overlay2` vs. NTFS:** o `data-root` do Docker deve permanecer em filesystem POSIX nativo (ex.: `ext4`), pois `overlay2` requer chamadas como `renameat2` incompatíveis com partições NTFS/FUSE. Partições NTFS devem entrar apenas via **bind mounts** para bibliotecas de jogos, ROMs e dados.
 2. **ROMs via `rclone` FUSE:** exige `user_allow_other` habilitado em `/etc/fuse.conf` (configurado pelo `setup.sh`) para que os containers enxerguem a montagem do host.
-3. **Gamepads virtuais (`uhid` / `uinput`):**
+3. **Gamepads virtuais (`uhid` / `uinput`) e isolamento de seats (`seat9`):**
    - Módulos `uhid` e `uinput` devem estar carregados no boot (`/etc/modules-load.d/uhid.conf`).
-   - A regra `/etc/udev/rules.d/85-wolf-uinput.rules` (`KERNEL=="uinput", MODE="0666", GROUP="docker"`) garante permissões persistentes após reboots.
-4. **Isolamento de seats (`seat9`):** dispositivos virtuais do Wolf devem ser isolados do `seat0` (desktop físico) via `ID_SEAT=seat9` no udev do host para não disparar inputs no desktop local enquanto alguém joga remotamente.
+   - A regra `/etc/udev/rules.d/85-wolf-virtual-inputs.rules` (versionada em `85-wolf-virtual-inputs.rules` na raiz do repo e instalada pelo `setup.sh`) configura permissões de `/dev/uinput` e `/dev/uhid` **e** atribui `ID_SEAT=seat9` aos gamepads virtuais do Wolf, mantendo-os legíveis nos containers (`0666`) sem disparar inputs no `seat0` (desktop físico do host).
