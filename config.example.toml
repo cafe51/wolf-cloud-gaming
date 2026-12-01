@@ -225,7 +225,7 @@ video/x-raw, framerate={fps}/1
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/steam-window-manager.py:/usr/local/bin/steam-window-manager.py:ro',
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/sway-steam.conf:/etc/sway/config.d/98-steam-window-manager.conf:ro',
             '/opt/wolf-data/profiles/default/bin/dolphin-standalone/99-isolate-inputs.sh:/etc/cont-init.d/99-isolate-inputs.sh:ro',
-            '/opt/wolf-data/profiles/default/steam-data:/home/retro/.steam:rw',
+            '/etc/wolf/shared/steam-data:/home/retro/.steam:rw',
             '/mnt/storage/games/steam/steamapps:/home/retro/.steam/steam/steamapps:rw'
         ]
         name = 'WolfSteam'

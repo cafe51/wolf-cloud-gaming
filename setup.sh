@@ -57,9 +57,10 @@ echo "-> Biblioteca Steam (STEAM_LIBRARY_DIR): $STEAM_LIBRARY_DIR"
 
 # 2. Criar diretórios de perfil, logs e runtime do Wolf antes do Docker subir
 echo "-> Garantindo diretórios de perfis, logs e runtime..."
-mkdir -p "${WOLF_BASE_DIR}/profiles/default"/{steam-data,retroarch-cores,retroarch-config,pcsx2-config,es-de-config,waybar-config,icons}
+mkdir -p "${WOLF_BASE_DIR}/profiles/default"/{retroarch-cores,retroarch-config,pcsx2-config,es-de-config,waybar-config,icons}
 mkdir -p "${WOLF_BASE_DIR}/logs"
-sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu
+sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu /etc/wolf/shared/steam-data
+sudo chown -R "$(id -u):$(id -g)" /etc/wolf/shared 2>/dev/null || true
 
 # 3. Carregar módulos do kernel para gamepad virtual
 echo "-> Verificando módulos de kernel uhid e uinput..."
