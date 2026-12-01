@@ -55,7 +55,7 @@ Os containers de apps (`steam:edge`, `es-de:edge`, `xfce:edge`, `wolf-ui:main`) 
 
 ## 5. Restrições de Host Linux, Storage e Dispositivos
 
-1. **Docker `overlay2` vs. NTFS:** o `data-root` do Docker deve permanecer em filesystem POSIX nativo (ex.: `ext4`), pois `overlay2` requer chamadas como `renameat2` incompatíveis com partições NTFS/FUSE. O estado do cliente Steam do Wolf (`/etc/wolf/shared/steam-data`) também deve residir em SSD POSIX nativo (`ext4`) para evitar gargalo de I/O em dezenas de milhares de arquivos pequenos, mantendo apenas as bibliotecas de jogos (`steamapps`) no storage secundário via bind mount.
+1. **Docker `overlay2` vs. NTFS:** o `data-root` do Docker deve permanecer em filesystem POSIX nativo (ex.: `ext4`), pois `overlay2` requer chamadas como `renameat2` incompatíveis com partições NTFS/FUSE. O estado do cliente Steam do Wolf (`/etc/wolf/shared/steam-data`) e as ferramentas `Proton` / `SteamLinuxRuntime` (compartilhadas entre host e Wolf via symlinks na biblioteca de jogos e sincronizadas por `97-sync-steam-tools-ssd.sh`) também devem residir em cópia única no SSD `ext4` para evitar gargalo de I/O em dezenas de milhares de arquivos pequenos, mantendo apenas as instalações de jogos (`steamapps`) no storage secundário via bind mount.
 2. **ROMs via `rclone` FUSE:** exige `user_allow_other` habilitado em `/etc/fuse.conf` (configurado pelo `setup.sh`) para que os containers enxerguem a montagem do host.
 3. **Gamepads virtuais (`uhid` / `uinput`) e isolamento de seats (`seat9`):**
    - Módulos `uhid` e `uinput` devem estar carregados no boot (`/etc/modules-load.d/uhid.conf`).

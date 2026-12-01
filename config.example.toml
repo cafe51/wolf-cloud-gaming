@@ -221,6 +221,7 @@ video/x-raw, framerate={fps}/1
         ]
         image = 'ghcr.io/games-on-whales/steam:edge'
         mounts = [
+            '/opt/wolf-data/profiles/default/bin/steam-window-manager/97-sync-steam-tools-ssd.sh:/etc/cont-init.d/97-sync-steam-tools-ssd.sh:ro',
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/init-steam-window-manager.sh:/etc/cont-init.d/98-steam-window-manager.sh:ro',
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/steam-window-manager.py:/usr/local/bin/steam-window-manager.py:ro',
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/sway-steam.conf:/etc/sway/config.d/98-steam-window-manager.conf:ro',
