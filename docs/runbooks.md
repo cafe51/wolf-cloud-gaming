@@ -28,6 +28,7 @@ Logs úteis dentro dos containers / host:
 - Heroic: `logs/heroic.log` (montado em `/logs/heroic.log`).
 - Dolphin Standalone: `/tmp/dolphin.log` (dentro do container ES-DE).
 - Steam Window Manager: `/tmp/steam-window-manager.log` (dentro do container Steam).
+- Steam Tools SSD Sync: `/tmp/steam-tools-ssd.log` (dentro do container Steam).
 
 **Nota sobre `wolf.service`:** o arquivo ativo no sistema fica em `/etc/systemd/system/wolf.service` (cópia independente do arquivo no repo). Ao alterar o unit em produção, copie para `/etc/systemd/system/wolf.service` e execute `sudo systemctl daemon-reload`.
 

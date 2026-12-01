@@ -156,8 +156,8 @@ wolf-cloud-gaming/
 
 Para superar limitações inerentes à execução de jogos em containers gráficos sem desktop tradicional, foram desenvolvidos componentes customizados:
 
-### 1. Steam Window Manager (`bin/steam-window-manager/`)
-Daemon em Python que escuta eventos IPC do **Sway** com reconexão resiliente. Classifica janelas de jogos Proton/Wine/Gamescope/Heroic (`steam_app_*`, `wine*`, `proton*`, `*.exe`), garante foco e tela cheia sem interferir em diálogos ou no Steam Big Picture/Overlay, além de sincronizar `/etc/localtime` e `/etc/timezone` com `TZ` no boot do container.
+### 1. Steam Window Manager & Ferramentas no SSD (`bin/steam-window-manager/`)
+Daemon em Python que escuta eventos IPC do **Sway** com reconexão resiliente. Classifica janelas de jogos Proton/Wine/Gamescope/Heroic (`steam_app_*`, `wine*`, `proton*`, `*.exe`), garante foco e tela cheia sem interferir em diálogos ou no Steam Big Picture/Overlay, além de sincronizar `/etc/localtime` e `/etc/timezone` com `TZ` no boot do container. Inclui também o hook `97-sync-steam-tools-ssd.sh`, que garante no boot que `Proton` e `SteamLinuxRuntime` baixados na biblioteca compartilhada fiquem em cópia única no SSD via symlinks (junto com o estado do cliente Steam em `/etc/wolf/shared/steam-data`).
 
 ### 2. Dolphin Standalone Launcher & Input Isolator (`bin/dolphin-standalone/`)
 - **`run-dolphin.sh`**: Sobe um servidor **Xwayland dedicado (:5)** e envia sinal `SIGSTOP` para congelar o processo do EmulationStation durante o jogo, evitando *double-input*. Ao encerrar o emulador, envia `SIGCONT` para restaurar o frontend.
