@@ -161,7 +161,7 @@ Daemon em Python que escuta eventos IPC do **Sway** com reconexão resiliente. C
 
 ### 2. Dolphin Standalone Launcher & Input Isolator (`bin/dolphin-standalone/`)
 - **`run-dolphin.sh`**: Sobe um servidor **Xwayland dedicado (:5)** e envia sinal `SIGSTOP` para congelar o processo do EmulationStation durante o jogo, evitando *double-input*. Ao encerrar o emulador, envia `SIGCONT` para restaurar o frontend.
-- **`99-isolate-inputs.sh`**: Script de instância única compartilhado por Steam, Heroic e ES-DE que libera apenas controles virtuais do Wolf e do Steam Input (`/sys/devices/virtual/*`), popula metadados `udev` com minors decimais do sysfs e bloqueia joysticks físicos do host dentro do container.
+- **`99-isolate-inputs.sh`**: Daemon de instância única compartilhado por Steam, Heroic e ES-DE (orientado a eventos `NETLINK_KOBJECT_UEVENT` em Python, zero forks) que libera apenas controles virtuais do Wolf e do Steam Input (`/sys/devices/virtual/*`), popula metadados `udev` com minors decimais do sysfs e bloqueia joysticks físicos do host dentro do container.
 
 ### 3. Heroic Launcher sobre Sway + Xwayland (`bin/heroic-*`)
 Executa o cliente Electron do Heroic em Wayland nativo (`--ozone-platform=wayland`) dentro de uma sessão dedicada **Sway + `xwayland enable` + `dbus-run-session`** na resolução dinâmica do Moonlight, garantindo foco (`xdg_activation_v1`), fallback X11 para jogos/Protons antigos e encerramento limpo do container ao fechar o Heroic. O init auxiliar (`10-gamepad-udev.sh`) protege a instalação opcional de libs `i386` com validação de versão do Mesa e sincroniza o fuso horário do container.
