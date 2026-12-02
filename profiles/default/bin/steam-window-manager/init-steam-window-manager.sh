@@ -10,6 +10,10 @@ if [ -n "${TZ:-}" ] && [ -f "/usr/share/zoneinfo/${TZ}" ]; then
   printf '%s\n' "${TZ}" > /etc/timezone
 fi
 
+# Garante propriedade do diretório-pai .cache caso o bind mount do Mesa cache seja novo
+mkdir -p /home/retro/.cache 2>/dev/null || true
+chown retro:retro /home/retro/.cache 2>/dev/null || true
+
 # Garante permissões de execução
 chmod +x /usr/local/bin/steam-window-manager.py 2>/dev/null || true
 

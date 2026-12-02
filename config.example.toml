@@ -217,6 +217,7 @@ video/x-raw, framerate={fps}/1
             'RUN_SWAY=true',
             'MANGOHUD=0',
             'TZ=America/Sao_Paulo',
+            'WOLF_STEAM_TOOLS_SSD_DIR=/etc/wolf/shared/steam-tools',
             'SDL_GAMECONTROLLERCONFIG=030015655e040000ea02000008040000,Wolf X-Box One (virtual) pad,platform:Linux,a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,leftx:a0,lefty:a1,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5',
             'GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/*'
         ]
@@ -228,7 +229,9 @@ video/x-raw, framerate={fps}/1
             '/opt/wolf-data/profiles/default/bin/steam-window-manager/sway-steam.conf:/etc/sway/config.d/98-steam-window-manager.conf:ro',
             '/opt/wolf-data/profiles/default/bin/dolphin-standalone/99-isolate-inputs.sh:/etc/cont-init.d/99-isolate-inputs.sh:ro',
             '/etc/wolf/shared/steam-data:/home/retro/.steam:rw',
-            '/mnt/storage/games/steam/steamapps:/home/retro/.steam/steam/steamapps:rw'
+            '/mnt/storage/games/steam/steamapps:/home/retro/.steam/steam/steamapps:rw',
+            '/etc/wolf/shared/steam-tools:/etc/wolf/shared/steam-tools:rw',
+            '/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw'
         ]
         name = 'WolfSteam'
         ports = []
@@ -369,7 +372,8 @@ video/x-raw, framerate={fps}/1
             '/opt/wolf-data/profiles/default/bin/squashfs-root:/opt/Heroic:ro',
             '/opt/wolf-data/profiles/default/bin/heroic-startup.sh:/opt/gow/startup.sh:rw',
             '/opt/wolf-data/logs:/logs:rw',
-            '/etc/wolf/shared/umu:/home/retro/.local/share/umu:rw'
+            '/etc/wolf/shared/umu:/home/retro/.local/share/umu:rw',
+            '/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw'
         ]
         name = 'WolfHeroic'
         ports = []

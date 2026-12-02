@@ -59,7 +59,7 @@ echo "-> Biblioteca Steam (STEAM_LIBRARY_DIR): $STEAM_LIBRARY_DIR"
 echo "-> Garantindo diretórios de perfis, logs e runtime..."
 mkdir -p "${WOLF_BASE_DIR}/profiles/default"/{retroarch-cores,retroarch-config,pcsx2-config,es-de-config,waybar-config,icons}
 mkdir -p "${WOLF_BASE_DIR}/logs"
-sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu /etc/wolf/shared/steam-data
+sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu /etc/wolf/shared/steam-data /etc/wolf/shared/steam-tools /etc/wolf/shared/mesa-cache
 sudo chown -R "$(id -u):$(id -g)" /etc/wolf/shared 2>/dev/null || true
 
 # 3. Carregar módulos do kernel para gamepad virtual

@@ -157,6 +157,7 @@
         tmp="${SSD_COMMON}/.wolf-sync-tmp.${$}.${RANDOM}"
         old="${SSD_COMMON}/.wolf-old.${$}.${RANDOM}"
         cp -a "$src" "$tmp"
+        find "$tmp" ! -type l -exec chmod go-w {} +
         chown -R "$OWNER_SPEC" "$tmp"
         mv "$dst" "$old"
         mv "$tmp" "$dst"
@@ -181,6 +182,7 @@
 
     tmp="${SSD_COMMON}/.wolf-sync-tmp.${$}.${RANDOM}"
     cp -a "$src" "$tmp"
+    find "$tmp" ! -type l -exec chmod go-w {} +
     chown -R "$OWNER_SPEC" "$tmp"
     mv "$tmp" "$dst"
     test -d "$dst"

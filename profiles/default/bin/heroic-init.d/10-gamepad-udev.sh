@@ -13,9 +13,9 @@ if [ -n "${TZ:-}" ] && [ -f "/usr/share/zoneinfo/${TZ}" ]; then
   printf '%s\n' "${TZ}" > /etc/timezone
 fi
 
-# (o Docker cria diretórios-pai intermediários como root:root ao montar subpastas como .config/heroic)
-mkdir -p /home/retro/.config/sway
-chown "${PUID:-1000}:${PGID:-1000}" /home/retro/.config /home/retro/.config/sway 2>/dev/null || true
+# (o Docker cria diretórios-pai intermediários como root:root ao montar subpastas como .config/heroic e .cache/mesa_shader_cache_db)
+mkdir -p /home/retro/.config/sway /home/retro/.cache
+chown "${PUID:-1000}:${PGID:-1000}" /home/retro/.config /home/retro/.config/sway /home/retro/.cache 2>/dev/null || true
 
 # 0.1 Garantir D-Bus de sistema (evita erros de /run/dbus/system_bus_socket no Electron/portal)
 if [ ! -S /run/dbus/system_bus_socket ] && command -v service >/dev/null 2>&1; then
