@@ -365,7 +365,7 @@ video/x-raw, framerate={fps}/1
         mounts = [
             '/opt/wolf-data/profiles/default/bin/dolphin-standalone/99-isolate-inputs.sh:/etc/cont-init.d/99-isolate-inputs.sh:ro',
             '/opt/wolf-data/profiles/default/bin/heroic-init.d/10-gamepad-udev.sh:/etc/cont-init.d/10-gamepad-udev.sh:ro',
-            '/opt/wolf-data/profiles/default/bin/squashfs-root:/opt/heroic:ro',
+            '/opt/wolf-data/profiles/default/bin/squashfs-root:/opt/Heroic:ro',
             '/opt/wolf-data/profiles/default/bin/heroic-startup.sh:/opt/gow/startup.sh:rw',
             '/opt/wolf-data/logs:/logs:rw',
             '/etc/wolf/shared/umu:/home/retro/.local/share/umu:rw'

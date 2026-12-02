@@ -17,6 +17,23 @@ fi
 mkdir -p /home/retro/.config/sway
 chown "${PUID:-1000}:${PGID:-1000}" /home/retro/.config /home/retro/.config/sway 2>/dev/null || true
 
+# 0.1 Garantir D-Bus de sistema (evita erros de /run/dbus/system_bus_socket no Electron/portal)
+if [ ! -S /run/dbus/system_bus_socket ] && command -v service >/dev/null 2>&1; then
+  service dbus start >/dev/null 2>&1 || true
+fi
+
+# 0.2 Garantir symlink .steam/steam -> .steam/debian-installation para integração Steam/Heroic
+for _steam_root in /home/*/.steam/debian-installation; do
+  [ -d "$_steam_root" ] || continue
+  _steam_parent="${_steam_root%/debian-installation}"
+  chown "${PUID:-1000}:${PGID:-1000}" "$_steam_parent" "$_steam_root" "${_steam_root}/steamapps" 2>/dev/null || true
+  if [ ! -e "${_steam_parent}/steam" ] || [ -L "${_steam_parent}/steam" ]; then
+    ln -sfn "${_steam_root}" "${_steam_parent}/steam" 2>/dev/null || true
+    chown -h "${PUID:-1000}:${PGID:-1000}" "${_steam_parent}/steam" 2>/dev/null || true
+  fi
+done
+unset _steam_root _steam_parent
+
 # 1. Instalar bibliotecas 32-bit (i386) do cache persistente somente se compatíveis
 if [ -d "/home/retro/.config/heroic/apt-cache" ] && compgen -G "/home/retro/.config/heroic/apt-cache/*.deb" >/dev/null 2>&1; then
   _heroic_mesa_ver=$(dpkg-query -W -f='${Version}' mesa-libgallium 2>/dev/null || true)

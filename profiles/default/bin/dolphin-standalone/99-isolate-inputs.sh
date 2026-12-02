@@ -140,7 +140,7 @@ _isolate_input_devices() {
         devname=$(cat "${sysdev}/device/name" 2>/dev/null || true)
         [ -n "$devname" ] || continue
         case "$devname" in
-          *[Mm]ouse*|*[Kk]eyboard*|*[Tt]ouch*|*[Mm]otion*|*[Aa]ccelerometer*)
+          *[Ww]olf*|*[Mm]ouse*|*[Kk]eyboard*|*[Tt]ouch*|*[Mm]otion*|*[Aa]ccelerometer*)
             continue
             ;;
         esac
