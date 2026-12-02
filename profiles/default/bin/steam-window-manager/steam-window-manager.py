@@ -2,10 +2,12 @@
 """Gerenciador de foco e tela cheia para Steam (e atalhos Heroic/Proton) no Sway/Wolf.
 
 Regras principais:
-- Classifica apenas janelas reais de jogo (sem catch-all que captura dialogs/launchers).
-- Aplica foco + fullscreen apenas quando uma NOVA janela de jogo surge ou quando
-  nenhuma janela está focada — respeitando o foco do usuário no Steam Big Picture/Overlay.
-- Reconecta ao Sway IPC com wait() + backoff para evitar processos zumbis e loops de CPU.
+- Classifica apenas janelas reais de jogo (Proton/Wine/Gamescope e nativos Linux via
+  SteamAppId/SteamGameId em /proc/<pid>/environ), ignorando diálogos, splashes e janelas pequenas.
+- Rebaixa janelas de splash que recebam fullscreen pela regra base do Sway, e restaura
+  tela cheia (com trava anti-loop) se um jogo focado sair de fullscreen após um splash.
+- Respeita o foco do usuário no Steam Big Picture/Overlay e remove gameoverlayui duplicados
+  anexados a helpers CEF/QtWebEngine de launchers.
 """
 import json
 import os
@@ -17,10 +19,21 @@ import time
 
 LOG_PREFIX = "[SteamWindowManager]"
 
+MIN_GAME_WIDTH = 640
+MIN_GAME_HEIGHT = 360
+FULLSCREEN_RECOVERY_COOLDOWN_S = 2.0
+UNFOCUSED_RECOVERY_COOLDOWN_S = 1.0
+SPLASH_DEMOTE_COOLDOWN_S = 2.0
+ACTIVE_POLL_INTERVAL_S = 1.5
+IDLE_POLL_INTERVAL_S = 5.0
+
 OVERLAY_HELPER_BLOCKLIST = (
     "socialclubhelper.exe",
     "crgpumain",
     "epicwebhelper.exe",
+    "eabackgroundservice.exe",
+    "eacefsubprocess.exe",
+    "qtwebengineprocess.exe",
 )
 
 EXCLUDED_CLASSES = {
@@ -38,6 +51,16 @@ EXCLUDED_CLASSES = {
     "winetricks",
     "xdg-desktop-portal-gtk",
     "polkit-gnome-authentication-agent-1",
+    "eadesktop",
+    "eadesktop.exe",
+    "ealauncher.exe",
+    "link2ea.exe",
+    "eabackgroundservice.exe",
+    "eacefsubprocess.exe",
+    "socialclubhelper.exe",
+    "epicwebhelper.exe",
+    "qtwebengineprocess.exe",
+    "epicgameslauncher.exe",
 }
 
 NON_GAME_WINDOW_TYPES = {
@@ -88,15 +111,58 @@ def run_sway_cmd(cmd: str) -> None:
         log(f"Erro ao executar comando Sway '{cmd}': {e}")
 
 
-def is_game_window(node: dict) -> bool:
+def rect_area(node: dict) -> int:
+    rect = node.get("rect") or {}
+    return (rect.get("width", 0) or 0) * (rect.get("height", 0) or 0)
+
+
+def is_splash_window(node: dict) -> bool:
+    wp = node.get("window_properties") or {}
+    wtype = (wp.get("window_type") or "").strip().lower()
+    title = (node.get("name") or wp.get("title") or "").lower()
+    wclass = (wp.get("class") or "").lower()
+    winstance = (wp.get("instance") or "").lower()
+    return wtype == "splash" or "splash" in title or "splash" in wclass or "splash" in winstance
+
+
+def has_steam_game_env(pid, pid_env_cache: dict) -> bool:
+    """Identifica processos de jogos nativos Linux lançados pela Steam via /proc/<pid>/environ."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if pid in pid_env_cache:
+        return pid_env_cache[pid]
+
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            raw = f.read()
+    except Exception:
+        return False
+
+    is_game = False
+    for entry in raw.split(b"\0"):
+        if entry.startswith(b"SteamAppId=") or entry.startswith(b"SteamGameId="):
+            _, _, val_b = entry.partition(b"=")
+            val = val_b.decode("utf-8", errors="ignore").strip()
+            if val.isdigit() and int(val) > 0:
+                is_game = True
+                break
+
+    pid_env_cache[pid] = is_game
+    return is_game
+
+
+def is_game_window(node: dict, pid_env_cache: dict | None = None) -> bool:
+    if node.get("type") == "floating_con":
+        return False
+
     wp = node.get("window_properties") or {}
     wclass = (wp.get("class") or "").strip()
     winstance = (wp.get("instance") or "").strip()
     wtype = (wp.get("window_type") or "").strip().lower()
     appid = (node.get("app_id") or "").strip()
 
-    # Nunca capturar diálogos, popups, utilitários ou sub-janelas transientes
-    if wtype in NON_GAME_WINDOW_TYPES or wp.get("transient_for"):
+    # Nunca capturar diálogos, popups, splashes ou sub-janelas transientes
+    if wtype in NON_GAME_WINDOW_TYPES or wp.get("transient_for") or is_splash_window(node):
         return False
 
     wclass_l = wclass.lower()
@@ -106,7 +172,11 @@ def is_game_window(node: dict) -> bool:
     if wclass_l in EXCLUDED_CLASSES or winstance_l in EXCLUDED_CLASSES or appid_l in EXCLUDED_CLASSES:
         return False
 
-    # Jogos Steam nativos, Proton e UMU/Heroic (steam_app_<id> / steam_app_0)
+    rect = node.get("rect") or {}
+    if (rect.get("width", 0) or 0) < MIN_GAME_WIDTH or (rect.get("height", 0) or 0) < MIN_GAME_HEIGHT:
+        return False
+
+    # Jogos Steam, Proton e UMU/Heroic (steam_app_<id> / steam_app_0)
     if STEAM_APP_RE.match(wclass) or "steam_app_" in wclass_l or "steam_app_" in appid_l:
         return True
 
@@ -116,6 +186,11 @@ def is_game_window(node: dict) -> bool:
 
     # Executáveis Windows via Proton/Wine/Heroic (--no-gui)
     if wclass_l.endswith(".exe") or winstance_l.endswith(".exe") or appid_l.endswith(".exe"):
+        return True
+
+    # Jogos Linux nativos lançados pelo cliente Steam (identificados pelo ambiente do processo)
+    cache = pid_env_cache if pid_env_cache is not None else {}
+    if has_steam_game_env(node.get("pid"), cache):
         return True
 
     return False
@@ -142,7 +217,7 @@ def find_windows(node: dict) -> list:
 def prune_helper_overlays() -> None:
     """Encerra instâncias de gameoverlayui anexadas a processos auxiliares (ex.: SocialClubHelper.exe).
 
-    Quando um launcher Chromium/CEF (Rockstar Social Club) recebe seu próprio gameoverlayui
+    Quando um launcher Chromium/CEF ou QtWebEngine recebe seu próprio gameoverlayui
     para o mesmo AppID do jogo, o Steam cria árvores de foco duplicadas
     ('Duplicate focus nav tree GamepadUI_Overlay_<appid>_Root') e envia o fechamento do
     overlay pelo botão Xbox para o processo errado, travando os controles do jogo.
@@ -199,18 +274,43 @@ def prune_helper_overlays() -> None:
                 log(f"Falha ao encerrar gameoverlayui auxiliar PID={pid}: {e}")
 
 
-def enforce_window_rules(seen_game_ids: set, reason: str = "poll") -> None:
+def enforce_window_rules(state: dict, reason: str = "poll") -> bool:
     prune_helper_overlays()
 
     tree = get_tree()
     if not tree:
-        return
+        return False
 
     windows = find_windows(tree)
     present_ids = {w["id"] for w in windows}
-    seen_game_ids.intersection_update(present_ids)
+    present_pids = {w.get("pid") for w in windows if isinstance(w.get("pid"), int)}
 
-    game_windows = [w for w in windows if is_game_window(w)]
+    seen_game_ids = state.setdefault("seen_game_ids", set())
+    last_fs_action = state.setdefault("last_fs_action", {})
+    last_splash_action = state.setdefault("last_splash_action", {})
+    pid_env_cache = state.setdefault("pid_env_cache", {})
+
+    seen_game_ids.intersection_update(present_ids)
+    for d in (last_fs_action, last_splash_action):
+        for cid in list(d):
+            if cid not in present_ids:
+                del d[cid]
+    for pid in list(pid_env_cache):
+        if pid not in present_pids:
+            del pid_env_cache[pid]
+
+    now = time.monotonic()
+
+    # Neutraliza regra base do Sway caso um splash steam_app_* entre em fullscreen
+    for w in windows:
+        if is_splash_window(w) and w.get("fullscreen_mode") == 1:
+            wid = w["id"]
+            if now - last_splash_action.get(wid, 0.0) >= SPLASH_DEMOTE_COOLDOWN_S:
+                log(f"Rebaixando splash em fullscreen ({reason}): ID={wid}, Title='{w.get('name')}'")
+                run_sway_cmd(f"[con_id={wid}] fullscreen disable, floating enable")
+                last_splash_action[wid] = now
+
+    game_windows = [w for w in windows if is_game_window(w, pid_env_cache)]
     any_focused = any(w.get("focused", False) for w in windows)
 
     if game_windows:
@@ -218,27 +318,45 @@ def enforce_window_rules(seen_game_ids: set, reason: str = "poll") -> None:
         for g in game_windows:
             seen_game_ids.add(g["id"])
 
-        target_game = None
-        if new_games:
-            # Nova janela de jogo: prioriza e coloca em tela cheia
-            target_game = new_games[-1]
-        elif not any_focused:
-            # Nenhuma janela focada no Sway (ex.: popup/launcher fechou): devolve foco ao jogo
-            target_game = game_windows[-1]
+        focused_game = next((g for g in game_windows if g.get("focused", False)), None)
 
-        if target_game is not None:
-            target_id = target_game["id"]
-            is_fs = target_game.get("fullscreen_mode") == 1
-            is_foc = target_game.get("focused", False)
+        if new_games:
+            target = max(new_games, key=rect_area)
+            cid = target["id"]
+            is_fs = target.get("fullscreen_mode") == 1
+            is_foc = target.get("focused", False)
             if not is_fs or not is_foc:
-                wp = target_game.get("window_properties") or {}
+                wp = target.get("window_properties") or {}
                 log(
-                    f"Priorizando jogo ({reason}): ID={target_id}, "
-                    f"Title='{target_game.get('name')}', Class='{wp.get('class')}' "
+                    f"Priorizando novo jogo ({reason}): ID={cid}, "
+                    f"Title='{target.get('name')}', Class='{wp.get('class')}' "
                     f"(fullscreen={is_fs}, focused={is_foc})"
                 )
-                run_sway_cmd(f"[con_id={target_id}] focus; [con_id={target_id}] fullscreen enable")
-        return
+                run_sway_cmd(f"[con_id={cid}] focus; [con_id={cid}] fullscreen enable")
+                last_fs_action[cid] = now
+        elif focused_game is not None and focused_game.get("fullscreen_mode") != 1:
+            cid = focused_game["id"]
+            if now - last_fs_action.get(cid, 0.0) >= FULLSCREEN_RECOVERY_COOLDOWN_S:
+                wp = focused_game.get("window_properties") or {}
+                log(
+                    f"Restaurando fullscreen do jogo focado ({reason}): ID={cid}, "
+                    f"Title='{focused_game.get('name')}', Class='{wp.get('class')}'"
+                )
+                run_sway_cmd(f"[con_id={cid}] fullscreen enable")
+                last_fs_action[cid] = now
+        elif not any_focused:
+            target = max(game_windows, key=rect_area)
+            cid = target["id"]
+            if now - last_fs_action.get(cid, 0.0) >= UNFOCUSED_RECOVERY_COOLDOWN_S:
+                wp = target.get("window_properties") or {}
+                log(
+                    f"Devolvendo foco e fullscreen ao jogo ({reason}): ID={cid}, "
+                    f"Title='{target.get('name')}', Class='{wp.get('class')}'"
+                )
+                run_sway_cmd(f"[con_id={cid}] focus; [con_id={cid}] fullscreen enable")
+                last_fs_action[cid] = now
+
+        return True
 
     # Sem jogos abertos: garante que o Steam Big Picture não fique perdido sem foco
     steam_wins = [w for w in windows if is_steam_bp(w)]
@@ -249,10 +367,12 @@ def enforce_window_rules(seen_game_ids: set, reason: str = "poll") -> None:
         if not any_focused:
             run_sway_cmd(f"[con_id={bp_win['id']}] focus")
 
+    return False
+
 
 def wait_for_sway_socket(sway_sock: str, timeout_s: float = 30.0) -> bool:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         if os.path.exists(sway_sock):
             return True
         time.sleep(0.5)
@@ -266,8 +386,13 @@ def main() -> None:
     if not wait_for_sway_socket(sway_sock, timeout_s=30.0):
         log("Aviso: Socket do Sway não encontrado nos primeiros 30s; aguardando com backoff...")
 
-    seen_game_ids = set()
-    enforce_window_rules(seen_game_ids, reason="startup")
+    state = {
+        "seen_game_ids": set(),
+        "last_fs_action": {},
+        "last_splash_action": {},
+        "pid_env_cache": {},
+    }
+    has_active_games = enforce_window_rules(state, reason="startup")
 
     while True:
         if not os.path.exists(sway_sock):
@@ -283,9 +408,10 @@ def main() -> None:
                 text=True,
             )
 
-            last_enforce = time.time()
+            last_enforce = time.monotonic()
             while True:
-                rlist, _, _ = select.select([proc.stdout], [], [], 1.0)
+                poll_interval = ACTIVE_POLL_INTERVAL_S if has_active_games else IDLE_POLL_INTERVAL_S
+                rlist, _, _ = select.select([proc.stdout], [], [], poll_interval)
                 if rlist:
                     line = proc.stdout.readline()
                     if not line:
@@ -295,12 +421,12 @@ def main() -> None:
                         change = ev.get("change", "")
                     except Exception:
                         change = ""
-                    if change in ("new", "close", "focus", "move", ""):
-                        enforce_window_rules(seen_game_ids, reason=f"event:{change or 'raw'}")
-                        last_enforce = time.time()
-                elif time.time() - last_enforce >= 1.5:
-                    enforce_window_rules(seen_game_ids, reason="fallback-poll")
-                    last_enforce = time.time()
+                    if change in ("new", "close", "focus", "move", "fullscreen_mode", "title", ""):
+                        has_active_games = enforce_window_rules(state, reason=f"event:{change or 'raw'}")
+                        last_enforce = time.monotonic()
+                elif time.monotonic() - last_enforce >= poll_interval:
+                    has_active_games = enforce_window_rules(state, reason="fallback-poll")
+                    last_enforce = time.monotonic()
         except Exception as e:
             log(f"Exceção no loop de eventos: {e}")
         finally:

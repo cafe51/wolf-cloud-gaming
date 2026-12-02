@@ -215,6 +215,7 @@ video/x-raw, framerate={fps}/1
         devices = []
         env = [
             'RUN_SWAY=true',
+            'MANGOHUD=0',
             'TZ=America/Sao_Paulo',
             'SDL_GAMECONTROLLERCONFIG=030015655e040000ea02000008040000,Wolf X-Box One (virtual) pad,platform:Linux,a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,leftx:a0,lefty:a1,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5',
             'GOW_REQUIRED_DEVICES=/dev/input/* /dev/dri/*'
