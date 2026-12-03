@@ -131,7 +131,7 @@ wolf-cloud-gaming/
 |---|---|---|---|
 | **Wolf UI** | `wolf-ui:main` | Docker | Interface web administrativa via `/etc/wolf/sockets/wolf.sock` |
 | **Test ball** | — | Processo Nativo | Teste de latência de streaming e áudio |
-| **Steam** | `steam:edge` | Docker (Sway) | Resolução dinâmica, biblioteca única compartilhada, `nofile=524288` e suporte a atalhos do Heroic |
+| **Steam** | `steam:edge` | Docker (Sway) | Resolução dinâmica, `MANGOHUD=0`, cache Mesa compartilhado no SSD, biblioteca única compartilhada, `nofile=524288` e suporte a atalhos do Heroic |
 | **EmulationStation (720p / 1080p)** | `es-de:edge` | Docker (Sway) | Frontend completo com RetroArch e emuladores standalone |
 | **Heroic** | `xfce:edge` | Docker (Sway + Xwayland) | Epic Games, GOG e Amazon Games com resolução dinâmica, `dbus-run-session` e encerramento limpo |
 
@@ -157,14 +157,14 @@ wolf-cloud-gaming/
 Para superar limitações inerentes à execução de jogos em containers gráficos sem desktop tradicional, foram desenvolvidos componentes customizados:
 
 ### 1. Steam Window Manager & Ferramentas no SSD (`bin/steam-window-manager/`)
-Daemon em Python que escuta eventos IPC do **Sway** com reconexão resiliente. Classifica janelas de jogos Proton/Wine/Gamescope/Heroic (`steam_app_*`, `wine*`, `proton*`, `*.exe`), garante foco e tela cheia sem interferir em diálogos ou no Steam Big Picture/Overlay, além de sincronizar `/etc/localtime` e `/etc/timezone` com `TZ` no boot do container. Inclui também o hook `97-sync-steam-tools-ssd.sh`, que garante no boot que `Proton` e `SteamLinuxRuntime` baixados na biblioteca compartilhada fiquem em cópia única no SSD via symlinks (junto com o estado do cliente Steam em `/etc/wolf/shared/steam-data`).
+Daemon em Python que escuta eventos IPC do **Sway** com polling adaptativo (`1,5s` ativo / `5s` idle) e reconexão resiliente. Classifica janelas de jogos Proton/Wine/Gamescope/Heroic (`steam_app_*`, `wine*`, `proton*`, `*.exe`) e **jogos Linux nativos** lançados pela Steam (via `SteamAppId`/`SteamGameId` em `/proc/<pid>/environ`), rebaixa splashes com recuperação anti-loop de tela cheia sem interferir em diálogos ou no Steam Big Picture/Overlay, remove instâncias duplicadas de `gameoverlayui` em helpers de launchers (Rockstar/Epic/EA/QtWebEngine) e sincroniza `/etc/localtime` e `/etc/timezone` com `TZ` (além de ajustar `chown` em `/home/retro/.cache`). Inclui também o hook `97-sync-steam-tools-ssd.sh`, que migra `Proton` e `SteamLinuxRuntime` da biblioteca compartilhada para cópia única no SSD via symlinks (pré-configurado com `/etc/wolf/shared/steam-tools` no template, junto ao estado do Steam em `/etc/wolf/shared/steam-data` e ao cache Mesa compartilhado em `/etc/wolf/shared/mesa-cache`), removendo automaticamente bits `go-w` após a cópia do NTFS.
 
 ### 2. Dolphin Standalone Launcher & Input Isolator (`bin/dolphin-standalone/`)
 - **`run-dolphin.sh`**: Sobe um servidor **Xwayland dedicado (:5)** e envia sinal `SIGSTOP` para congelar o processo do EmulationStation durante o jogo, evitando *double-input*. Ao encerrar o emulador, envia `SIGCONT` para restaurar o frontend.
 - **`99-isolate-inputs.sh`**: Daemon de instância única compartilhado por Steam, Heroic e ES-DE (orientado a eventos `NETLINK_KOBJECT_UEVENT` em Python, zero forks) que libera apenas controles virtuais do Wolf e do Steam Input (`/sys/devices/virtual/*`), popula metadados `udev` com minors decimais do sysfs e bloqueia joysticks físicos do host dentro do container.
 
 ### 3. Heroic Launcher sobre Sway + Xwayland (`bin/heroic-*`)
-Executa o cliente Electron do Heroic em Wayland nativo (`--ozone-platform=wayland`) dentro de uma sessão dedicada **Sway + `xwayland enable` + `dbus-run-session`** na resolução dinâmica do Moonlight, garantindo foco (`xdg_activation_v1`), fallback X11 para jogos/Protons antigos e encerramento limpo do container ao fechar o Heroic. O init auxiliar (`10-gamepad-udev.sh`) protege a instalação opcional de libs `i386` com validação de versão do Mesa e sincroniza o fuso horário do container.
+Executa o cliente Electron do Heroic (padronizado em `/opt/Heroic:ro` entre Heroic, Steam e host) em Wayland nativo (`--ozone-platform=wayland`) dentro de uma sessão dedicada **Sway + `xwayland enable` + `dbus-run-session`** na resolução dinâmica do Moonlight, garantindo foco (`xdg_activation_v1`), fallback X11 para jogos/Protons antigos, proteção anti-loop de tela cheia para jogos DX9/UE3 (`heroic-fullscreen-guard.py`), compartilhamento do cache Mesa em `/etc/wolf/shared/mesa-cache` com o Steam e encerramento limpo do container ao fechar o Heroic. O init auxiliar (`10-gamepad-udev.sh`) inicia o D-Bus de sistema, garante o symlink `.steam/steam` e propriedade em `.config`/`.cache`, protege a instalação opcional de libs `i386` com validação de versão do Mesa e sincroniza o fuso horário do container.
 
 ### 4. Preparação de Binários Standalone / AppImages
 Como os containers gráficos do Wolf rodam com restrições de montagem de FUSE interno, aplicativos distribuídos em `.AppImage` (como o Heroic) são executados a partir de suas pastas descompactadas:
