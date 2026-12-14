@@ -51,39 +51,78 @@ import time
 NON_GAME_TYPES = {
     "dialog",
     "utility",
+    "toolbar",
     "popup_menu",
     "dropdown_menu",
     "tooltip",
     "notification",
+    "combo",
+    "dnd",
     "splash",
     "menu",
 }
 
+EXCLUDED_NAMES = {
+    "heroic",
+    "winecfg.exe",
+    "regedit.exe",
+    "msiexec.exe",
+    "notepad.exe",
+    "explorer.exe",
+    "winetricks",
+    "zenity",
+    "yad",
+    "epicwebhelper.exe",
+    "epicgameslauncher.exe",
+    "socialclubhelper.exe",
+    "eadesktop.exe",
+    "ealauncher.exe",
+    "eacefsubprocess.exe",
+    "eabackgroundservice.exe",
+    "qtwebengineprocess.exe",
+    "xdg-desktop-portal-gtk",
+    "xdg-desktop-portal",
+}
 
-def find_xwayland_games(node: dict) -> list:
-    games = []
-    if "id" in node and (node.get("shell") or "").lower() == "xwayland":
-        if node.get("type") != "floating_con":
-            wp = node.get("window_properties") or {}
-            wtype = (wp.get("window_type") or "").lower()
-            wclass = (wp.get("class") or "").lower()
-            winst = (wp.get("instance") or "").lower()
-            appid = (node.get("app_id") or "").lower()
-            title = (node.get("name") or wp.get("title") or "").lower()
-            rect = node.get("rect") or {}
-            w = rect.get("width", 0)
-            h = rect.get("height", 0)
-            if (
-                wtype not in NON_GAME_TYPES
-                and not wp.get("transient_for")
-                and "heroic" not in (wclass, winst, appid)
-                and "splash" not in title
-                and w >= 640
-                and h >= 360
-            ):
-                games.append(node)
+
+def is_splash_or_helper(node: dict) -> bool:
+    wp = node.get("window_properties") or {}
+    wtype = (wp.get("window_type") or "").strip().lower()
+    wclass = (wp.get("class") or "").strip().lower()
+    winst = (wp.get("instance") or "").strip().lower()
+    appid = (node.get("app_id") or "").strip().lower()
+    title = (node.get("name") or wp.get("title") or "").strip().lower()
+    if wtype in NON_GAME_TYPES or wp.get("transient_for"):
+        return True
+    if wclass in EXCLUDED_NAMES or winst in EXCLUDED_NAMES or appid in EXCLUDED_NAMES:
+        return True
+    if appid.startswith("xdg-desktop-portal"):
+        return True
+    return "splash" in title or "splash" in wclass or "splash" in winst
+
+
+def collect_windows(node: dict) -> list:
+    wins = []
+    if "id" in node and (node.get("shell") or node.get("window_properties") or node.get("app_id")):
+        wins.append(node)
     for child in node.get("nodes", []) + node.get("floating_nodes", []):
-        games.extend(find_xwayland_games(child))
+        wins.extend(collect_windows(child))
+    return wins
+
+
+def find_game_windows(windows: list) -> list:
+    games = []
+    for node in windows:
+        if node.get("type") == "floating_con":
+            continue
+        shell = (node.get("shell") or "").lower()
+        if shell not in ("xwayland", "xdg_shell"):
+            continue
+        if is_splash_or_helper(node):
+            continue
+        rect = node.get("rect") or {}
+        if (rect.get("width", 0) or 0) >= 640 and (rect.get("height", 0) or 0) >= 360:
+            games.append(node)
     return games
 
 
@@ -97,7 +136,7 @@ def get_tree():
     return None
 
 
-def reconcile(last_action: dict, last_global: float) -> float:
+def reconcile(last_action: dict, last_demote: dict, last_global: float) -> float:
     now = time.monotonic()
     if now - last_global < 0.4:
         return last_global
@@ -106,18 +145,43 @@ def reconcile(last_action: dict, last_global: float) -> float:
     if not tree:
         return last_global
 
-    games = find_xwayland_games(tree)
-    present = {g["id"] for g in games}
-    for cid in list(last_action):
-        if cid not in present:
-            del last_action[cid]
+    windows = collect_windows(tree)
+    present_all = {w["id"] for w in windows}
+    for d in (last_action, last_demote):
+        for cid in list(d):
+            if cid not in present_all:
+                del d[cid]
 
+    # Rebaixa splashes/helpers Xwayland que tenham entrado em fullscreen pela regra inicial
+    acted_time = last_global
+    for w in windows:
+        cid = w["id"]
+        wp = w.get("window_properties") or {}
+        wclass = (wp.get("class") or "").strip().lower()
+        appid = (w.get("app_id") or "").strip().lower()
+        if "heroic" in (wclass, appid):
+            continue
+        if w.get("fullscreen_mode") == 1 and is_splash_or_helper(w):
+            if now - last_demote.get(cid, 0.0) >= 2.0:
+                try:
+                    subprocess.run(
+                        ["swaymsg", f"[con_id={cid}] fullscreen disable, floating enable"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=2,
+                    )
+                    last_demote[cid] = now
+                    acted_time = now
+                except Exception:
+                    pass
+
+    games = find_game_windows(windows)
     if not games:
-        return last_global
+        return acted_time
 
     # Invariante anti-loop: se qualquer jogo válido já está em fullscreen, não faz nada
     if any(g.get("fullscreen_mode") == 1 for g in games):
-        return last_global
+        return acted_time
 
     target = max(
         games,
@@ -125,7 +189,7 @@ def reconcile(last_action: dict, last_global: float) -> float:
     )
     cid = target["id"]
     if now - last_action.get(cid, 0.0) < 2.0:
-        return last_global
+        return acted_time
 
     try:
         subprocess.run(
@@ -137,11 +201,12 @@ def reconcile(last_action: dict, last_global: float) -> float:
         last_action[cid] = now
         return now
     except Exception:
-        return last_global
+        return acted_time
 
 
 def main() -> None:
     last_action = {}
+    last_demote = {}
     last_global = 0.0
     while True:
         proc = subprocess.Popen(
@@ -161,8 +226,8 @@ def main() -> None:
                     ev = json.loads(line)
                 except Exception:
                     continue
-                if ev.get("change") in ("new", "close", "fullscreen_mode"):
-                    last_global = reconcile(last_action, last_global)
+                if ev.get("change") in ("new", "close", "fullscreen_mode", "title"):
+                    last_global = reconcile(last_action, last_demote, last_global)
             eof = True
         finally:
             try:
@@ -193,22 +258,33 @@ output * resolution ${GAMESCOPE_WIDTH}x${GAMESCOPE_HEIGHT} position 0,0
 bindsym Mod1+F4 kill
 bindsym Mod1+Shift+q kill
 
-# Jogos Proton/Wine/Gamescope/Xwayland em tela cheia com foco automático (oculta barra de abas)
+# Jogos Proton/Wine/Gamescope (Xwayland e Wayland nativo via app_id) em tela cheia com foco
 for_window [shell="xwayland"] fullscreen enable, focus
 for_window [class="^steam_app_.*"] fullscreen enable, focus
 for_window [class="(?i)^(wine|wine64|proton|steam_proton|gamescope).*"] fullscreen enable, focus
 for_window [class="(?i).*\\.exe$"] fullscreen enable, focus
+for_window [app_id="^steam_app_.*"] fullscreen enable, focus
+for_window [app_id="(?i)^(wine|wine64|proton|steam_proton|gamescope).*"] fullscreen enable, focus
+for_window [app_id="(?i).*\\.exe$"] fullscreen enable, focus
 
 # Janela principal do Heroic ocupando 100% em aba
-for_window [app_id="heroic"] layout tabbed
+for_window [app_id="heroic"] fullscreen disable, layout tabbed
 for_window [class="(?i)^heroic$"] fullscreen disable, layout tabbed
 
-# Diálogos, popups de login, splashes e utilitários flutuantes (sobrescrevem xwayland)
+# Diálogos, menus, dropdowns, tooltips, notificações, splashes e helpers flutuantes (sobrescrevem fullscreen)
 for_window [window_type="dialog"] floating enable, fullscreen disable
 for_window [window_type="utility"] floating enable, fullscreen disable
+for_window [window_type="toolbar"] floating enable, fullscreen disable
+for_window [window_type="menu"] floating enable, fullscreen disable
+for_window [window_type="dropdown_menu"] floating enable, fullscreen disable
 for_window [window_type="popup_menu"] floating enable, fullscreen disable
+for_window [window_type="tooltip"] floating enable, fullscreen disable
+for_window [window_type="notification"] floating enable, fullscreen disable
+for_window [window_type="combo"] floating enable, fullscreen disable
 for_window [window_type="splash"] floating enable, fullscreen disable
 for_window [title="(?i).*splash.*"] floating enable, fullscreen disable
+for_window [class="(?i)^(winecfg\\.exe|regedit\\.exe|msiexec\\.exe|notepad\\.exe|winetricks|zenity|yad|epicwebhelper\\.exe|epicgameslauncher\\.exe|socialclubhelper\\.exe|eadesktop\\.exe|ealauncher\\.exe|eacefsubprocess\\.exe|eabackgroundservice\\.exe|qtwebengineprocess\\.exe)$"] floating enable, fullscreen disable
+for_window [app_id="(?i)^(zenity|yad|winetricks|xdg-desktop-portal.*)$"] floating enable, fullscreen disable
 
 # Watcher leve (orientado a eventos IPC) para restaurar fullscreen em jogos DX9/UE3 (ex.: Styx)
 exec python3 "${GUARD_PY}"

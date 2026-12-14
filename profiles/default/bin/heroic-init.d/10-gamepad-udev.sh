@@ -23,6 +23,7 @@ if [ ! -S /run/dbus/system_bus_socket ] && command -v service >/dev/null 2>&1; t
 fi
 
 # 0.2 Garantir symlink .steam/steam -> .steam/debian-installation para integração Steam/Heroic
+# (inclui /home/retro/.steam/steam para STEAM_COMPAT_CLIENT_INSTALL_PATH exportado pelo Heroic/UMU)
 for _steam_root in /home/*/.steam/debian-installation; do
   [ -d "$_steam_root" ] || continue
   _steam_parent="${_steam_root%/debian-installation}"
@@ -30,6 +31,14 @@ for _steam_root in /home/*/.steam/debian-installation; do
   if [ ! -e "${_steam_parent}/steam" ] || [ -L "${_steam_parent}/steam" ]; then
     ln -sfn "${_steam_root}" "${_steam_parent}/steam" 2>/dev/null || true
     chown -h "${PUID:-1000}:${PGID:-1000}" "${_steam_parent}/steam" 2>/dev/null || true
+  fi
+  if [ -d /home/retro ] && [ "$_steam_parent" != "/home/retro/.steam" ]; then
+    mkdir -p /home/retro/.steam
+    chown "${PUID:-1000}:${PGID:-1000}" /home/retro/.steam 2>/dev/null || true
+    if [ ! -e /home/retro/.steam/steam ] || [ -L /home/retro/.steam/steam ]; then
+      ln -sfn "${_steam_root}" /home/retro/.steam/steam 2>/dev/null || true
+      chown -h "${PUID:-1000}:${PGID:-1000}" /home/retro/.steam/steam 2>/dev/null || true
+    fi
   fi
 done
 unset _steam_root _steam_parent
