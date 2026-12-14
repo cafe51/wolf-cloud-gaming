@@ -6,7 +6,7 @@ Servidor **Wolf Cloud Gaming** em produção. **Fonte de verdade:** o ambiente f
 
 ## Invariantes Críticos (Não Quebrar Produção)
 
-1. **Checar mounts antes de mover/remover:** antes de renomear, mover ou apagar qualquer arquivo em `profiles/`, verifique se ele está bind-mounted em `/etc/wolf/cfg/config.toml`.
+1. **Checar mounts antes de mover/remover:** antes de renomear, mover ou apagar qualquer arquivo em `profiles/`, verifique se ele está bind-mounted em `docker-compose.yml` ou `/etc/wolf/cfg/config.toml`.
 2. **Nunca renomear `profiles/default/bin/citron.AppImage`:** é um wrapper bash para o Ryujinx, mas o ES-DE exige exatamente esse nome no seletor de Switch.
 3. **Nunca mover `profiles/default/bin/controller-debug`:** é montado diretamente no container do ES-DE (`/home/retro/controller-debug:ro`).
 4. **Impacto cruzado de `profiles/default/bin/dolphin-standalone/99-isolate-inputs.sh`:** apesar do diretório, esse script é montado em **Steam, ES-DE e Heroic** (`/etc/cont-init.d/99-isolate-inputs.sh:ro`).
@@ -37,7 +37,7 @@ Sempre que uma mudança no projeto alterar invariantes, mounts críticos, compon
 
 Leia apenas o documento relevante para a tarefa atual:
 
-- `docs/architecture.md` — `docker-compose.yml`, `config.toml` vs. template, GStreamer/VAAPI, `s6-overlay`/`apt-cache`, restrições NTFS/FUSE e isolamento `seat9`.
+- `docs/architecture.md` — `docker-compose.yml` (healthcheck + guard anti-`FATAL`), `config.toml` vs. template, GStreamer/VAAPI, `s6-overlay`/`apt-cache`, restrições NTFS/FUSE, reserva de portas `sysctl` e isolamento `seat9`.
 - `docs/components.md` — Dolphin Standalone (`Xwayland :5`, `SIGSTOP`/`SIGCONT`, hotkeys), isolamento de inputs, Steam Window Manager (Sway IPC), Heroic (Wayland) e Switch/ES-DE.
 - `docs/runbooks.md` — operação/diagnóstico do serviço `wolf`, como adicionar novos emuladores/apps e checklist pré-commit/push.
 - `.env` e `docs/host.local.md` *(locais, fora do Git)* — caminhos reais, hardware, serviço systemd instalado e mounts específicos desta máquina.

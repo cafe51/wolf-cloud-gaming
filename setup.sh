@@ -20,7 +20,7 @@ for arg in "$@"; do
             ;;
         --help|-h)
             echo "Uso: $0 [--force]"
-            echo "  --force, -f  Sobrescreve /etc/wolf/cfg/config.toml e regra udev criando backup antes."
+            echo "  --force, -f  Sobrescreve /etc/wolf/cfg/config.toml, regra udev e sysctl criando backup antes."
             exit 0
             ;;
         *)
@@ -84,6 +84,23 @@ if [ -f "$UDEV_SRC" ]; then
         echo "-> Regra udev instalada em ${UDEV_TARGET}."
     else
         echo "-> Regra udev já existe em ${UDEV_TARGET} (mantida; use --force para sobrescrever)."
+    fi
+fi
+
+# 4b. Reservar portas do Wolf no kernel (evita colisão com portas efêmeras de saída 32768..60999)
+SYSCTL_SRC="${REPO_DIR}/90-wolf-reserved-ports.conf"
+SYSCTL_TARGET="/etc/sysctl.d/90-wolf-reserved-ports.conf"
+echo "-> Verificando reserva de portas sysctl (${SYSCTL_TARGET})..."
+if [ -f "$SYSCTL_SRC" ]; then
+    if [ ! -f "$SYSCTL_TARGET" ] || [ "$FORCE" = true ]; then
+        if [ -f "$SYSCTL_TARGET" ]; then
+            sudo cp -a "$SYSCTL_TARGET" "${SYSCTL_TARGET}.bak.$(date +%Y%m%d-%H%M%S)"
+        fi
+        sudo cp "$SYSCTL_SRC" "$SYSCTL_TARGET"
+        sudo sysctl -p "$SYSCTL_TARGET" >/dev/null 2>&1 || true
+        echo "-> Reserva de portas instalada e aplicada em ${SYSCTL_TARGET}."
+    else
+        echo "-> Reserva de portas já existe em ${SYSCTL_TARGET} (mantida; use --force para sobrescrever)."
     fi
 fi
 

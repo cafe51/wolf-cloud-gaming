@@ -9,9 +9,10 @@ Procedimentos práticos para operar o servidor, adicionar componentes e manter o
 > **Atenção:** reiniciar o `wolf` derruba qualquer sessão Moonlight ativa. Sempre confirme com o usuário antes de reiniciar em produção.
 
 ```bash
-# Status do serviço e containers
+# Status do serviço, containers e processos internos do Wolf (supervisord)
 sudo systemctl status wolf
 docker compose ps
+docker exec wolf supervisorctl status
 
 # Logs do Wolf e verificação de encoder VAAPI / controle virtual
 docker logs -f wolf

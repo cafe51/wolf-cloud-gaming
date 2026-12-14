@@ -99,15 +99,17 @@ Este projeto foi construído, otimizado e documentado utilizando técnicas avan�
 wolf-cloud-gaming/
 ├── .env.example                       # Template de variáveis de ambiente do host
 ├── config.example.toml                # Template da configuração central do Wolf (v7)
-├── docker-compose.yml                 # Definição do serviço principal do Wolf (com rotação de logs)
+├── docker-compose.yml                 # Definição do serviço principal do Wolf (healthcheck, guard anti-FATAL e rotação de logs)
 ├── setup.sh                           # Assistente de preparação do host (protege config.toml existente)
 ├── wolf.service                       # Template systemd (Type=simple com auto-restart seguro)
 ├── 85-wolf-virtual-inputs.rules       # Regra udev de permissões uinput/uhid e isolamento seat9
+├── 90-wolf-reserved-ports.conf        # Reserva sysctl das portas do Wolf contra colisão com portas efêmeras
 ├── architecture.svg                   # Diagrama visual de arquitetura
 ├── docs/                              # Documentação técnica (arquitetura, componentes e runbooks)
 ├── profiles/
 │   └── default/                       # Dados e customizações montados nos containers
 │       ├── bin/                       # Daemons e scripts customizados
+│       │   ├── wolf-fatal-guard.sh    # Eventlistener do supervisord para auto-recuperação caso wolf entre em FATAL
 │       │   ├── dolphin-standalone/    # Wrapper do Dolphin Standalone e isolamento de inputs (99-isolate-inputs.sh)
 │       │   ├── steam-window-manager/  # Daemon de foco automático de janelas Steam/Heroic no Sway
 │       │   ├── heroic-startup.sh      # Launcher do Heroic sobre Sway + Xwayland + dbus-run-session
@@ -214,8 +216,8 @@ cp .env.example .env
 nano .env
 
 # 2. Execute o assistente de configuração automatizada:
-#    (instala módulos, regra udev 85-wolf-virtual-inputs.rules e gera /etc/wolf/cfg/config.toml;
-#     se config.toml já existir, ele é preservado para não perder [[paired_clients]] — use --force para sobrescrever com backup)
+#    (instala módulos, regra udev 85-wolf-virtual-inputs.rules, reserva de portas 90-wolf-reserved-ports.conf
+#     e gera /etc/wolf/cfg/config.toml; se config.toml já existir, ele é preservado para não perder [[paired_clients]])
 chmod +x setup.sh
 ./setup.sh
 
