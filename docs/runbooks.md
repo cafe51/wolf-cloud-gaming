@@ -18,6 +18,10 @@ docker exec wolf supervisorctl status
 docker logs -f wolf
 docker logs wolf 2>&1 | grep -E "Using.*encoder|Creating Xbox"
 
+# Auditar prefixos Steam/Heroic órfãos no SSD (somente leitura por padrão; --clean remove órfãos sem saves)
+./profiles/default/bin/audit-orphan-prefixes.sh
+./profiles/default/bin/audit-orphan-prefixes.sh --clean
+
 # Validar sintaxe do compose após alterações
 docker compose config
 
@@ -43,6 +47,7 @@ Logs úteis dentro dos containers / host:
    - `${WOLF_BASE_DIR}` -> `/opt/wolf-data`
    - `${ROMS_DIR}` -> `/home/user/roms-gdrive`
    - `${STEAM_LIBRARY_DIR}` -> `/mnt/storage/games/steam`
+   - `${HEROIC_GAMES_DIR}` -> `/mnt/storage/games/heroic`
 4. Nunca copie blocos `[[paired_clients]]`, `uuid` real ou caminhos pessoais para `config.example.toml`.
 5. Para aplicar mudanças no `config.toml`, o Wolf precisa ser reiniciado (com confirmação do usuário).
 

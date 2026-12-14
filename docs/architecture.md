@@ -22,7 +22,7 @@ Referência arquitetural para agentes e manutenção do stack. Para valores conc
 |---|---|---|
 | `/etc/wolf/cfg/config.toml` (symlink `./config.toml`) | Configuração ativa lida pelo Wolf (inclui `[[paired_clients]]` e caminhos reais do host) | Não |
 | `config.example.toml` | Template público sanitizado (v7) usado por `setup.sh` | Sim |
-| `.env` | Variáveis locais (`WOLF_BASE_DIR`, `ROMS_DIR`, `STEAM_LIBRARY_DIR`, `WOLF_RENDER_NODE`, etc.) | Não |
+| `.env` | Variáveis locais (`WOLF_BASE_DIR`, `ROMS_DIR`, `STEAM_LIBRARY_DIR`, `HEROIC_GAMES_DIR`, `WOLF_RENDER_NODE`, etc.) | Não |
 | `.env.example` | Template público de variáveis de ambiente | Sim |
 | `docs/host.local.md` | Notas opcionais de hardware, mounts e storage do host local | Não (`*.local.md`) |
 
@@ -30,6 +30,7 @@ Placeholders substituídos automaticamente pelo `setup.sh` ao gerar `/etc/wolf/c
 - `/opt/wolf-data` -> `${WOLF_BASE_DIR}`
 - `/home/user/roms-gdrive` -> `${ROMS_DIR}`
 - `/mnt/storage/games/steam` -> `${STEAM_LIBRARY_DIR}`
+- `/mnt/storage/games/heroic` -> `${HEROIC_GAMES_DIR}`
 
 ---
 
@@ -56,7 +57,7 @@ Os containers de apps (`steam:edge`, `es-de:edge`, `xfce:edge`, `wolf-ui:main`) 
 
 ## 5. Restrições de Host Linux, Storage e Dispositivos
 
-1. **Docker `overlay2` vs. NTFS:** o `data-root` do Docker deve permanecer em filesystem POSIX nativo (ex.: `ext4`), pois `overlay2` requer chamadas como `renameat2` incompatíveis com partições NTFS/FUSE. O estado do cliente Steam do Wolf (`/etc/wolf/shared/steam-data`), o cache de shaders Mesa compartilhado entre `WolfSteam` e `WolfHeroic` (`/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw`) e as ferramentas `Proton` / `SteamLinuxRuntime` (sincronizadas para o SSD via `97-sync-steam-tools-ssd.sh`, usando `/etc/wolf/shared/steam-tools` por padrão nos templates criados pelo `setup.sh`) também devem residir em cópia única no SSD `ext4` para evitar gargalo de I/O em dezenas de milhares de arquivos pequenos, mantendo apenas as instalações de jogos (`steamapps`) no storage secundário via bind mount.
+1. **Docker `overlay2` vs. NTFS:** o `data-root` do Docker deve permanecer em filesystem POSIX nativo (ex.: `ext4`), pois `overlay2` requer chamadas como `renameat2` incompatíveis com partições NTFS/FUSE. O estado do cliente Steam do Wolf (`/etc/wolf/shared/steam-data`), a configuração e prefixos do Heroic nos templates (`/etc/wolf/shared/heroic-config`, `/etc/wolf/shared/heroic-prefixes`), o cache de shaders Mesa compartilhado entre `WolfSteam` e `WolfHeroic` (`/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw`) e as ferramentas `Proton` / `SteamLinuxRuntime` (sincronizadas para o SSD via `97-sync-steam-tools-ssd.sh`, usando `/etc/wolf/shared/steam-tools` por padrão nos templates criados pelo `setup.sh`) também devem residir em cópia única no SSD `ext4` para evitar gargalo de I/O em dezenas de milhares de arquivos pequenos, mantendo apenas as instalações de jogos (`steamapps`/biblioteca Heroic) no storage secundário via bind mount.
 2. **ROMs via `rclone` FUSE:** exige `user_allow_other` habilitado em `/etc/fuse.conf` (configurado pelo `setup.sh`) para que os containers enxerguem a montagem do host.
 3. **Gamepads virtuais (`uhid` / `uinput`) e isolamento de seats (`seat9`):**
    - Módulos `uhid` e `uinput` devem estar carregados no boot (`/etc/modules-load.d/uhid.conf`).

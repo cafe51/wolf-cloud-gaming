@@ -50,16 +50,18 @@ fi
 WOLF_BASE_DIR="${WOLF_BASE_DIR:-$REPO_DIR}"
 ROMS_DIR="${ROMS_DIR:-$HOME/roms-gdrive}"
 STEAM_LIBRARY_DIR="${STEAM_LIBRARY_DIR:-/mnt/storage/games/steam}"
+HEROIC_GAMES_DIR="${HEROIC_GAMES_DIR:-/mnt/storage/games/heroic}"
 
 echo "-> Diretório base (WOLF_BASE_DIR): $WOLF_BASE_DIR"
 echo "-> Diretório de ROMs (ROMS_DIR): $ROMS_DIR"
 echo "-> Biblioteca Steam (STEAM_LIBRARY_DIR): $STEAM_LIBRARY_DIR"
+echo "-> Jogos Heroic (HEROIC_GAMES_DIR): $HEROIC_GAMES_DIR"
 
 # 2. Criar diretórios de perfil, logs e runtime do Wolf antes do Docker subir
 echo "-> Garantindo diretórios de perfis, logs e runtime..."
 mkdir -p "${WOLF_BASE_DIR}/profiles/default"/{retroarch-cores,retroarch-config,pcsx2-config,es-de-config,waybar-config,icons}
 mkdir -p "${WOLF_BASE_DIR}/logs"
-sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu /etc/wolf/shared/steam-data /etc/wolf/shared/steam-tools /etc/wolf/shared/mesa-cache
+sudo mkdir -p /etc/wolf/cfg /etc/wolf/sockets /etc/wolf/shared/umu /etc/wolf/shared/steam-data /etc/wolf/shared/steam-tools /etc/wolf/shared/mesa-cache /etc/wolf/shared/heroic-config /etc/wolf/shared/heroic-prefixes
 sudo chown -R "$(id -u):$(id -g)" /etc/wolf/shared 2>/dev/null || true
 
 # 3. Carregar módulos do kernel para gamepad virtual
@@ -131,6 +133,7 @@ else
     sudo sed -i "s|/opt/wolf-data|${WOLF_BASE_DIR}|g" "$CONFIG_TARGET"
     sudo sed -i "s|/home/user/roms-gdrive|${ROMS_DIR}|g" "$CONFIG_TARGET"
     sudo sed -i "s|/mnt/storage/games/steam|${STEAM_LIBRARY_DIR}|g" "$CONFIG_TARGET"
+    sudo sed -i "s|/mnt/storage/games/heroic|${HEROIC_GAMES_DIR}|g" "$CONFIG_TARGET"
     if [ -n "${BACKUP_FILE:-}" ]; then
         echo "-> LEMBRETE: copie seus blocos [[paired_clients]] do backup ${BACKUP_FILE} de volta para ${CONFIG_TARGET}."
     fi

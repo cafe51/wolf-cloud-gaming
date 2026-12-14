@@ -18,7 +18,7 @@ Servidor **Wolf Cloud Gaming** em produção. **Fonte de verdade:** o ambiente f
 
 - **Nunca commitar** segredos, blocos `[[paired_clients]]` (certificados/chaves), `config.toml`, `config-edited.toml`, `.env`, `state/`, `backups/`, `logs/`, ROMs/saves, binários `.AppImage`/`squashfs-root/` ou arquivos `*.local.md`.
 - **Manter arquivos públicos sanitizados:** `GEMINI.md`, `docs/*.md`, `config.example.toml` e `.env.example` não devem conter credenciais, IPs privados nem caminhos/usuários fixos do host.
-- **Sincronizar template:** ao adicionar ou alterar mounts/apps replicáveis em `/etc/wolf/cfg/config.toml`, reflita a mudança em `config.example.toml` usando os placeholders do `setup.sh` (`/opt/wolf-data`, `/home/user/roms-gdrive`, `/mnt/storage/games/steam`).
+- **Sincronizar template:** ao adicionar ou alterar mounts/apps replicáveis em `/etc/wolf/cfg/config.toml`, reflita a mudança em `config.example.toml` usando os placeholders do `setup.sh` (`/opt/wolf-data`, `/home/user/roms-gdrive`, `/mnt/storage/games/steam`, `/mnt/storage/games/heroic`).
 - **Validar antes de concluir:** rode `docker compose config` (se mexer no compose), `bash -n` (scripts shell), `python3 -m py_compile` (Python) e revise `git status` + `git diff`.
 
 ---

@@ -231,7 +231,12 @@ video/x-raw, framerate={fps}/1
             '/etc/wolf/shared/steam-data:/home/retro/.steam:rw',
             '/mnt/storage/games/steam/steamapps:/home/retro/.steam/steam/steamapps:rw',
             '/etc/wolf/shared/steam-tools:/etc/wolf/shared/steam-tools:rw',
-            '/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw'
+            '/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw',
+            '/opt/wolf-data/profiles/default/bin/squashfs-root:/opt/Heroic:ro',
+            '/etc/wolf/shared/heroic-config:/home/retro/.config/heroic:rw',
+            '/etc/wolf/shared/heroic-prefixes:/home/retro/Games/Heroic:rw',
+            '/mnt/storage/games/heroic:/mnt/storage/games/heroic:rw',
+            '/etc/wolf/shared/umu:/home/retro/.local/share/umu:rw'
         ]
         name = 'WolfSteam'
         ports = []
@@ -372,6 +377,12 @@ video/x-raw, framerate={fps}/1
             '/opt/wolf-data/profiles/default/bin/squashfs-root:/opt/Heroic:ro',
             '/opt/wolf-data/profiles/default/bin/heroic-startup.sh:/opt/gow/startup.sh:rw',
             '/opt/wolf-data/logs:/logs:rw',
+            '/etc/wolf/shared/heroic-config:/home/retro/.config/heroic:rw',
+            '/etc/wolf/shared/heroic-prefixes:/home/retro/Games/Heroic:rw',
+            '/mnt/storage/games/heroic:/mnt/storage/games/heroic:rw',
+            '/etc/wolf/shared/steam-data:/home/retro/.steam:rw',
+            '/mnt/storage/games/steam/steamapps:/home/retro/.steam/steam/steamapps:rw',
+            '/etc/wolf/shared/steam-tools:/etc/wolf/shared/steam-tools:rw',
             '/etc/wolf/shared/umu:/home/retro/.local/share/umu:rw',
             '/etc/wolf/shared/mesa-cache:/home/retro/.cache/mesa_shader_cache_db:rw'
         ]

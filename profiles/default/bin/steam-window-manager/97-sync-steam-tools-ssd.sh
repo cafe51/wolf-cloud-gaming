@@ -14,6 +14,7 @@
   SSD_COMMON="${WOLF_STEAM_TOOLS_SSD_DIR:-}"
   MIN_FREE_KB="${WOLF_STEAM_TOOLS_MIN_FREE_KB:-5242880}"
   LOG_FILE="${WOLF_STEAM_TOOLS_LOG:-/tmp/steam-tools-ssd.log}"
+  MANAGED_REGISTRY="${SSD_COMMON}/.wolf-managed-tools"
 
   log() {
     local msg="[SteamToolsSSD] $*"
@@ -118,6 +119,81 @@
     printf '%s\n' "$best"
   }
 
+  find_tool_appid() {
+    local name="$1"
+    local acf appid
+    for acf in "$STEAMAPPS_DIR"/appmanifest_*.acf; do
+      appid="$(awk -F'"' -v target="$name" '
+        $2 == "appid" { id = $4 }
+        $2 == "installdir" && $4 == target { matched = 1 }
+        END { if (matched && id != "") print id }
+      ' "$acf" 2>/dev/null || true)"
+      if [ -n "$appid" ]; then
+        printf '%s\n' "$appid"
+        return 0
+      fi
+    done
+    return 0
+  }
+
+  has_any_manifest_for_tool() {
+    local name="$1"
+    local ssd_steamapps acf matched
+    local search_dirs=("$STEAMAPPS_DIR")
+    ssd_steamapps="$(dirname "$SSD_COMMON")"
+    if [ -d "$ssd_steamapps" ] && [ "$ssd_steamapps" != "$STEAMAPPS_DIR" ]; then
+      search_dirs+=("$ssd_steamapps")
+    fi
+    for dir in "${search_dirs[@]}"; do
+      for acf in "$dir"/appmanifest_*.acf; do
+        matched="$(awk -F'"' -v target="$name" '
+          $2 == "installdir" && $4 == target { print "1"; exit }
+        ' "$acf" 2>/dev/null || true)"
+        if [ "$matched" = "1" ]; then
+          return 0
+        fi
+      done
+    done
+    return 1
+  }
+
+  is_referenced_by_heroic() {
+    local dst_dir="$1"
+    local name="$2"
+    local dst_real hdir entry entry_real gcfg
+    local -a heroic_dirs=()
+    dst_real="$(readlink -f "$dst_dir" 2>/dev/null || printf '%s' "$dst_dir")"
+
+    if [ -n "${WOLF_HEROIC_CONFIG_DIRS:-}" ]; then
+      local old_ifs="$IFS"
+      IFS=':'
+      read -ra heroic_dirs <<< "$WOLF_HEROIC_CONFIG_DIRS"
+      IFS="$old_ifs"
+    else
+      heroic_dirs=(/home/retro/.config/heroic /home/*/.config/heroic)
+    fi
+
+    for hdir in "${heroic_dirs[@]}"; do
+      [ -d "$hdir" ] || continue
+      for entry in "$hdir"/tools/proton/*; do
+        [ -e "$entry" ] || [ -L "$entry" ] || continue
+        entry_real="$(readlink -f "$entry" 2>/dev/null || true)"
+        if [ -n "$entry_real" ] && [ "$entry_real" = "$dst_real" ]; then
+          return 0
+        fi
+      done
+      for gcfg in "$hdir"/config.json "$hdir"/GamesConfig/*.json; do
+        [ -f "$gcfg" ] || continue
+        if grep -Fq "$dst_dir" "$gcfg" 2>/dev/null \
+          || grep -Fq "$dst_real" "$gcfg" 2>/dev/null \
+          || grep -Fq "/${name}/" "$gcfg" 2>/dev/null; then
+          return 0
+        fi
+      done
+    done
+    return 1
+  }
+
   migrated=0
   skipped=0
 
@@ -193,5 +269,98 @@
     migrated=$((migrated + 1))
   done
 
-  log "Resumo: migradas/deduplicadas=${migrated}, puladas=${skipped} (SSD=${SSD_COMMON})."
+  declare -A managed_map=()
+  if [ -f "$MANAGED_REGISTRY" ]; then
+    while IFS='|' read -r m_name m_appid || [ -n "${m_name:-}" ]; do
+      [ -n "${m_name:-}" ] || continue
+      managed_map["$m_name"]="${m_appid:-}"
+    done < "$MANAGED_REGISTRY"
+  fi
+
+  # Registra ferramentas ativas vinculadas no SSD
+  for link in "$NTFS_COMMON"/Proton\ * "$NTFS_COMMON"/SteamLinuxRuntime*; do
+    [ -L "$link" ] || continue
+    name="$(basename "$link")"
+    link_real="$(readlink -f "$link" 2>/dev/null || true)"
+    ssd_real="$(readlink -f "${SSD_COMMON}/${name}" 2>/dev/null || true)"
+    if [ -n "$link_real" ] && [ "$link_real" = "$ssd_real" ] && [ -d "${SSD_COMMON}/${name}" ]; then
+      cur_appid="$(find_tool_appid "$name")"
+      if [ -n "$cur_appid" ]; then
+        managed_map["$name"]="$cur_appid"
+      elif [ -z "${managed_map[$name]+x}" ]; then
+        managed_map["$name"]=""
+      fi
+    fi
+  done
+
+  if [ "$(basename "$(dirname "$SSD_COMMON")")" != "steamapps" ]; then
+    for ssd_dir in "$SSD_COMMON"/Proton\ * "$SSD_COMMON"/SteamLinuxRuntime*; do
+      [ -d "$ssd_dir" ] && [ ! -L "$ssd_dir" ] || continue
+      name="$(basename "$ssd_dir")"
+      if has_valve_tool_marker "$ssd_dir" && [ -z "${managed_map[$name]+x}" ]; then
+        managed_map["$name"]="$(find_tool_appid "$name")"
+      fi
+    done
+  fi
+
+  # Garbage collection reverso de ferramentas Valve desinstaladas na Steam
+  pruned=0
+  for name in "${!managed_map[@]}"; do
+    appid="${managed_map[$name]:-}"
+    ntfs_entry="${NTFS_COMMON}/${name}"
+    ssd_entry="${SSD_COMMON}/${name}"
+
+    if [ ! -d "$ssd_entry" ] || [ -L "$ssd_entry" ]; then
+      unset 'managed_map[$name]'
+      continue
+    fi
+
+    if [ -e "$ntfs_entry" ] || [ -L "$ntfs_entry" ]; then
+      continue
+    fi
+
+    if has_any_manifest_for_tool "$name"; then
+      if ! is_tool_busy "$name" && [ ! -e "$ntfs_entry" ] && [ ! -L "$ntfs_entry" ]; then
+        ln -s "$ssd_entry" "$ntfs_entry"
+        chown -h "$OWNER_SPEC" "$ntfs_entry" 2>/dev/null || true
+        log "RESTORED MISSING LINK: ${name}"
+      fi
+      continue
+    fi
+
+    if is_referenced_by_heroic "$ssd_entry" "$name"; then
+      log "KEEP (${name}): ausente na Steam, mas ainda referenciado pelo Heroic."
+      continue
+    fi
+
+    if ! has_valve_tool_marker "$ssd_entry"; then
+      log "SKIP-GC (${name}): sem marcador Valve."
+      continue
+    fi
+
+    rm -rf "$ssd_entry"
+    if [[ "$appid" =~ ^[1-9][0-9]*$ ]] \
+      && [ -d "${STEAMAPPS_DIR}/compatdata/${appid}" ] \
+      && [ ! -L "${STEAMAPPS_DIR}/compatdata/${appid}" ]; then
+      rm -rf "${STEAMAPPS_DIR}/compatdata/${appid}"
+      log "PRUNED ORPHAN TOOL + COMPATDATA: ${name} (AppID=${appid})"
+    else
+      log "PRUNED ORPHAN TOOL: ${name}"
+    fi
+    unset 'managed_map[$name]'
+    pruned=$((pruned + 1))
+  done
+
+  reg_tmp="${MANAGED_REGISTRY}.tmp.$$"
+  : > "$reg_tmp"
+  if [ "${#managed_map[@]}" -gt 0 ]; then
+    while IFS= read -r key; do
+      [ -n "$key" ] || continue
+      printf '%s|%s\n' "$key" "${managed_map[$key]:-}" >> "$reg_tmp"
+    done < <(printf '%s\n' "${!managed_map[@]}" | LC_ALL=C sort)
+  fi
+  chown "$OWNER_SPEC" "$reg_tmp" 2>/dev/null || true
+  mv -f "$reg_tmp" "$MANAGED_REGISTRY"
+
+  log "Resumo: migradas/deduplicadas=${migrated}, puladas=${skipped}, removidas_orfas=${pruned} (SSD=${SSD_COMMON})."
 ) || echo "[SteamToolsSSD] WARN: erro nao-fatal durante sincronizacao; continuando boot."
